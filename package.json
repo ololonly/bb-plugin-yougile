@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-yougile",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Puts your YouGile boards in the BB sidebar, so you can work tasks without leaving your agent threads. Drag cards between columns, set priority and other stickers, and read or answer comments in a task dialog. A badge on the sidebar icon counts new comments on your tasks. Requires a YouGile account and a REST API v2 key.",
   "license": "MIT",
   "repository": {
