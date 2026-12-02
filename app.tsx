@@ -20,14 +20,22 @@ import { cn } from "@/lib/utils";
 
 const BOARD_KEY = "bb-yougile:board";
 const BOARDS_CACHE = "bb-yougile:boards";
-const boardCacheKey = (boardId: string) => `bb-yougile:board-cache:v2:${boardId}`;
+const boardCacheKey = (boardId: string) => `bb-yougile:board-cache:v3:${boardId}`;
+const USERS_CACHE = "bb-yougile:users";
 const DRAG_TYPE = "application/x-bb-yougile-task";
 const UNREAD_CHANGED = "unread-changed"; // same channel as server.ts
 const NO_API_KEY = "YouGile API key is not set"; // same text as server.ts
 
 type BoardData = { columns: Column[]; stickers: Sticker[]; subtasks: Task[] };
 type Rpc = ReturnType<typeof useRpc<typeof rpcContract>>;
-type TaskUpdate = { taskId: string; columnId?: string; completed?: boolean; stickers?: Record<string, string> };
+type TaskUpdate = {
+  taskId: string;
+  columnId?: string;
+  completed?: boolean;
+  stickers?: Record<string, string>;
+  assigned?: string[];
+};
+type People = { users: { id: string; name: string }[]; meId: string };
 
 // Last loaded data, so a board opens instantly and refreshes in place.
 function readCache<T>(key: string): T | null {
@@ -460,6 +468,71 @@ function DescriptionSection({
   );
 }
 
+/** Assignee chips with remove buttons, "Assign to me" and a picker for anyone in the company. */
+function AssigneesRow({
+  task,
+  people,
+  onAssign,
+}: {
+  task: Task;
+  people: People | null;
+  onAssign: (taskId: string, ids: string[]) => void;
+}) {
+  const ids = task.assigneeIds;
+  const nameOf = (id: string) =>
+    people?.users.find((u) => u.id === id)?.name ?? task.assignees[ids.indexOf(id)] ?? "?";
+  const others = people?.users.filter((u) => !ids.includes(u.id)) ?? [];
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      <span className="text-muted-foreground">{t.assignees}</span>
+      {ids.map((id) => (
+        <span
+          key={id}
+          className="inline-flex items-center gap-1 rounded-full border border-border py-0.5 pl-2 pr-1 text-xs"
+        >
+          <Icon name="UserRound" className="size-3 text-muted-foreground" />
+          {nameOf(id)}
+          <button
+            type="button"
+            aria-label={t.removeAssignee(nameOf(id))}
+            onClick={() => onAssign(task.id, ids.filter((x) => x !== id))}
+            className="flex size-4 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <Icon name="X" className="size-3" />
+          </button>
+        </span>
+      ))}
+      {people !== null && !ids.includes(people.meId) ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-7 px-2 text-xs"
+          onClick={() => onAssign(task.id, [...ids, people.meId])}
+        >
+          {t.assignToMe}
+        </Button>
+      ) : null}
+      {others.length > 0 ? (
+        <select
+          aria-label={t.addAssignee}
+          className="h-7 cursor-pointer rounded-md border border-input bg-background px-2 text-xs"
+          value=""
+          onChange={(event) => event.target.value && onAssign(task.id, [...ids, event.target.value])}
+        >
+          <option value="" disabled>
+            {t.addAssignee}
+          </option>
+          {others.map((u) => (
+            <option key={u.id} value={u.id}>
+              {u.name}
+            </option>
+          ))}
+        </select>
+      ) : null}
+    </div>
+  );
+}
+
 function TaskDialog({
   rpc,
   task,
@@ -473,6 +546,8 @@ function TaskDialog({
   onMove,
   onComplete,
   onSticker,
+  people,
+  onAssign,
 }: {
   rpc: Rpc;
   task: Task;
@@ -487,6 +562,8 @@ function TaskDialog({
   onMove: (taskId: string, columnId: string) => void;
   onComplete: (taskId: string, completed: boolean) => void;
   onSticker: (taskId: string, stickerId: string, stateId: string) => void;
+  people: People | null;
+  onAssign: (taskId: string, ids: string[]) => void;
 }) {
   const [details, setDetails] = useState<{
     description: string;
@@ -606,6 +683,7 @@ function TaskDialog({
             </label>
           ))}
         </div>
+        <AssigneesRow task={task} people={people} onAssign={onAssign} />
 
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto pr-1">
           {progress.total > 0 ? (
@@ -682,7 +760,7 @@ function TaskDialog({
           ) : null}
         </div>
 
-        <form onSubmit={send} className="flex items-end gap-2">
+        <form onSubmit={send} className="flex items-stretch gap-2">
           <textarea
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
@@ -696,7 +774,7 @@ function TaskDialog({
             aria-label={t.newComment}
             className="min-h-16 flex-1 resize-y rounded-md border border-input bg-background px-3 py-2 text-sm"
           />
-          <Button type="submit" disabled={sending || draft.trim() === ""}>
+          <Button type="submit" className="h-auto" disabled={sending || draft.trim() === ""}>
             <Icon name="Sent" className="size-4" />
             {t.send}
           </Button>
@@ -709,6 +787,13 @@ function TaskDialog({
 function BoardPage() {
   const rpc = useRpc<typeof rpcContract>();
   const { byTask: unread } = useUnread();
+  const [people, setPeople] = useState<People | null>(() => readCache<People>(USERS_CACHE));
+  useEffect(() => {
+    rpc.call("users_list").then((fresh) => {
+      setPeople(fresh);
+      writeCache(USERS_CACHE, fresh);
+    }, () => undefined); // the row then offers only removal; the board itself still works
+  }, [rpc]);
   const [boards, setBoards] = useState<Board[] | null>(() => readCache<Board[]>(BOARDS_CACHE));
   const [boardId, setBoardId] = useState<string | null>(() => localStorage.getItem(BOARD_KEY));
   const [data, setData] = useState<BoardData | null>(() => {
@@ -802,6 +887,11 @@ function BoardPage() {
   const completeTask = (taskId: string, completed: boolean) =>
     mutate(patchTask(taskId, { completed }), { taskId, completed });
 
+  const assignTask = (taskId: string, ids: string[]) => {
+    const name = (id: string) => people?.users.find((u) => u.id === id)?.name ?? "?";
+    mutate(patchTask(taskId, { assigneeIds: ids, assignees: ids.map(name) }), { taskId, assigned: ids });
+  };
+
   const setSticker = (taskId: string, stickerId: string, stateId: string) => {
     const task = tasks.get(taskId);
     if (!task) return;
@@ -885,6 +975,8 @@ function BoardPage() {
           onMove={moveTask}
           onComplete={completeTask}
           onSticker={setSticker}
+          people={people}
+          onAssign={assignTask}
         />
       ) : null}
     </div>

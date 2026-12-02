@@ -21,6 +21,7 @@ const taskSchema = z.object({
   title: z.string(),
   completed: z.boolean(),
   assignees: z.array(z.string()),
+  assigneeIds: z.array(z.string()),
   deadline: z.number().nullable(),
   deadlineWithTime: z.boolean(),
   /** stickerId → stateId, only stickers with states */
@@ -80,12 +81,22 @@ export const rpcContract = defineRpcContract({
       stickers: z.record(z.string().uuid(), z.string().regex(/^([0-9a-f]{12}|-)$/)).optional(),
       /** plain text from the editor; stored in YouGile as simple HTML */
       description: z.string().max(100_000).optional(),
+      /** full list of assignee user ids */
+      assigned: z.array(z.string().uuid()).max(100).optional(),
     }),
     output: z.object({ ok: z.literal(true) }),
   },
   comment_add: {
     input: z.object({ taskId: z.string().uuid(), text: z.string().trim().min(1).max(10_000) }),
     output: z.object({ ok: z.literal(true) }),
+  },
+  users_list: {
+    input: z.null(),
+    output: z.object({
+      users: z.array(z.object({ id: z.string(), name: z.string() })),
+      /** the user the API key belongs to, for "Assign to me" */
+      meId: z.string(),
+    }),
   },
   unread_get: {
     input: z.null(),
@@ -199,13 +210,14 @@ export default async function plugin(bb: BbPluginApi) {
   }
 
   let myId: string | null = null;
+  async function getMyId() {
+    myId ??= (await api<{ id: string }>("/users/me")).id;
+    return myId;
+  }
   async function pollUnread(signal: AbortSignal) {
     if (!(await settings.get()).apiKey) return;
-    if (myId === null) {
-      await gap(signal);
-      myId = (await api<{ id: string }>("/users/me")).id;
-    }
-    const me = myId;
+    if (myId === null) await gap(signal);
+    const me = await getMyId();
     await gap(signal);
     if (signal.aborted) return;
     // shortcut: one page (1000 tasks) in a single request; enough for one person's tasks
@@ -250,6 +262,15 @@ export default async function plugin(bb: BbPluginApi) {
 
   bb.rpc.register(rpcContract, {
     unread_get: async () => ({ total: unreadTotal(), byTask: unread }),
+    users_list: async () => {
+      const [users, meId] = await Promise.all([names(), getMyId()]);
+      return {
+        meId,
+        users: [...users]
+          .map(([id, name]) => ({ id, name }))
+          .sort((a, b) => a.name.localeCompare(b.name)),
+      };
+    },
     boards_list: async () => {
       const [projects, boards] = await Promise.all([
         all<Named>("/projects"),
@@ -296,6 +317,7 @@ export default async function plugin(bb: BbPluginApi) {
         title: t.title,
         completed: t.completed ?? false,
         assignees: (t.assigned ?? []).map((id) => users.get(id) ?? "?"),
+        assigneeIds: t.assigned ?? [],
         deadline: t.deadline?.deadline ?? null,
         deadlineWithTime: t.deadline?.withTime ?? false,
         stickers: Object.fromEntries(Object.entries(t.stickers ?? {}).filter(([id]) => known.has(id))),
@@ -358,8 +380,8 @@ export default async function plugin(bb: BbPluginApi) {
           .map((m) => ({ id: m.id, author: users.get(m.fromUserId) ?? "?", text: m.text! })),
       };
     },
-    task_update: async ({ taskId, columnId, completed, stickers, description }) => {
-      if ([columnId, completed, stickers, description].every((v) => v === undefined)) {
+    task_update: async ({ taskId, columnId, completed, stickers, description, assigned }) => {
+      if ([columnId, completed, stickers, description, assigned].every((v) => v === undefined)) {
         throw new Error("Nothing to update");
       }
       await api(`/tasks/${taskId}`, "PUT", {
@@ -367,6 +389,7 @@ export default async function plugin(bb: BbPluginApi) {
         completed,
         stickers,
         description: description === undefined ? undefined : textToHtml(description),
+        assigned,
       });
       return { ok: true as const };
     },
