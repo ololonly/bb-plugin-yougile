@@ -592,7 +592,10 @@ function DeadlineRow({
   );
 }
 
-/** Assignee chips with remove buttons, "Assign to me" and a picker for anyone in the company. */
+/**
+ * One assignee per task: the picker shows only while nobody is assigned, and the current
+ * assignee's chip takes its place. "Assign to me" replaces whoever is assigned.
+ */
 function AssigneesRow({
   task,
   people,
@@ -626,18 +629,18 @@ function AssigneesRow({
         </span>
       ))}
       {people !== null && !ids.includes(people.meId) ? (
-        <Button variant="outline" size="sm" onClick={() => onAssign(task.id, [...ids, people.meId])}>
+        <Button variant="outline" size="sm" onClick={() => onAssign(task.id, [people.meId])}>
           {t.assignToMe}
         </Button>
       ) : null}
-      {others.length > 0 ? (
+      {ids.length === 0 && others.length > 0 ? (
         <Picker
           value=""
           label={t.addAssignee}
           placeholder={t.addAssignee}
           className="w-44 border-dashed"
           options={others.map((u) => ({ value: u.id, label: u.name }))}
-          onChange={(id) => onAssign(task.id, [...ids, id])}
+          onChange={(id) => onAssign(task.id, [id])}
         />
       ) : null}
     </>
