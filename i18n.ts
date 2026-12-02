@@ -1,5 +1,7 @@
-// UI strings. bb has no plugin localization API, so the page follows the system language:
-// Russian for ru-*, English otherwise. Settings and the store listing stay in English, like bb itself.
+// UI strings. bb has no plugin localization API: the page uses the plugin's "language" setting,
+// and with "auto" follows the system language (Russian for ru-*, English otherwise).
+// Settings and the store listing stay in English, like bb itself.
+import { useSettings } from "@get-bb/plugin-sdk/app";
 
 const en = {
   board: "Board",
@@ -79,5 +81,20 @@ const ru: typeof en = {
   unread: (n) => `Новых комментариев: ${n}`,
 };
 
-export const locale = typeof navigator !== "undefined" ? navigator.language : "en";
-export const t = locale.toLowerCase().startsWith("ru") ? ru : en;
+const systemLocale = typeof navigator !== "undefined" ? navigator.language : "en";
+
+// Live bindings: components read `t` and `locale` on every render, and useLanguage() at the top of
+// the page re-assigns them before its children render, so a changed setting applies at once.
+export let locale = systemLocale;
+export let t = systemLocale.toLowerCase().startsWith("ru") ? ru : en;
+
+export function useLanguage() {
+  const choice = useSettings().values?.language ?? "auto";
+  if (choice === "ru" || choice === "en") {
+    t = choice === "ru" ? ru : en;
+    locale = choice === "ru" ? "ru-RU" : "en-US";
+  } else {
+    locale = systemLocale;
+    t = systemLocale.toLowerCase().startsWith("ru") ? ru : en;
+  }
+}

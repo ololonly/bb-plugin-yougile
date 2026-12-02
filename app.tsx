@@ -6,7 +6,7 @@ import type { FormEvent, ReactNode } from "react";
 import { definePluginApp, UrlLink, useRealtime, useRpc } from "@get-bb/plugin-sdk/app";
 import type { Board, Column, Comment, rpcContract, Sticker, Task } from "./server";
 import { htmlToText, textToHtml } from "./html-to-text";
-import { locale, t } from "./i18n";
+import { locale, t, useLanguage } from "./i18n";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -136,6 +136,7 @@ function useUnread() {
 }
 
 function useUnreadBadge() {
+  useLanguage();
   const { total } = useUnread();
   return total > 0 ? { count: total, tone: "warning" as const, label: t.unread(total) } : null;
 }
@@ -899,6 +900,7 @@ function TaskDialog({
 }
 
 function BoardPage() {
+  useLanguage();
   const rpc = useRpc<typeof rpcContract>();
   const { byTask: unread } = useUnread();
   const [people, setPeople] = useState<People | null>(() => readCache<People>(USERS_CACHE));

@@ -7,7 +7,7 @@ Work your YouGile boards from the BB sidebar, next to the agent threads that do 
 - **Task dialog**: subtasks with a progress bar — tick them off or open one to see its own description and comments, then go back to the parent. Also the full description with an editor, all comments with author and time, a box to post a comment (Ctrl+Enter) and a selector for each sticker on the board, priority first. Links in descriptions and comments open like other BB links.
 - **New-comments badge** on the sidebar icon and on each card: comments from other people on your open tasks since you last opened the task in the plugin.
 - **Instant boards**: the last loaded version of each board shows right away and refreshes in place.
-- English or Russian interface, following the system language.
+- English or Russian interface: follows the system language, or pick one in the plugin settings.
 
 ## Requirements
 

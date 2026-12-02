@@ -158,6 +158,14 @@ export default async function plugin(bb: BbPluginApi) {
       description: `The new-comments check makes at most one YouGile request per interval (minimum ${MIN_GAP_SECONDS}). YouGile allows 50 requests per minute per company.`,
       default: 60,
     },
+    language: {
+      type: "select",
+      label: "Interface language",
+      description: "Language of the board page. Column and sticker names come from YouGile as they are.",
+      options: ["auto", "en", "ru"],
+      experimental_optionLabels: { auto: "System language", en: "English", ru: "Русский" },
+      default: "auto",
+    },
     hiddenStickers: {
       type: "string",
       label: "Hidden stickers",

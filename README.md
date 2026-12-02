@@ -7,7 +7,7 @@ A [BB](https://getbb.app) plugin that puts your [YouGile](https://yougile.com) b
 - Task dialog with subtasks (progress, tick off, open any subtask with its own description and comments, then go back), the description you can edit, comments and a box to post a comment. Links are clickable.
 - Badge with the number of new comments on your open tasks, on the sidebar icon and on each card.
 - Boards open instantly from the last loaded version and refresh in place.
-- English and Russian interface, picked from the system language.
+- English and Russian interface: follows the system language or the `language` setting.
 
 ## Install
 
@@ -28,6 +28,7 @@ Get a key from the YouGile REST API v2 (`POST https://ru.yougile.com/api-v2/auth
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `apiKey` | — | YouGile REST API v2 key (secret). |
+| `language` | `auto` | Interface language: `auto` (system language), `en` or `ru`. Column and sticker names come from YouGile as they are. |
 | `hiddenStickers` | — | Comma-separated sticker names to hide on cards and in the task dialog. |
 | `pollGapSeconds` | `60` | Interval between background requests of the new-comments check, minimum 10. YouGile allows 50 requests per minute per company, shared with every other client of that company. |
 
