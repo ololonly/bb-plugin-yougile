@@ -16,6 +16,15 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 
 const BOARD_KEY = "bb-yougile:board";
@@ -446,7 +455,7 @@ function DescriptionSection({
             aria-label={t.editDescription}
             data-description-editor=""
             rows={10}
-            className="block min-h-40 w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-sm"
+            className={cn(TEXTAREA, "block min-h-40 w-full resize-y")}
           />
           <p className="text-xs text-muted-foreground">{t.formattingNote}</p>
           {error !== null ? (
@@ -466,6 +475,61 @@ function DescriptionSection({
         </div>
       )}
     </section>
+  );
+}
+
+/** One look for every text-like control: height, border, hover and focus match bb's Select. */
+const FIELD =
+  "h-8 rounded-md border border-input bg-transparent px-2.5 text-sm transition-colors hover:border-ring/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
+const TEXTAREA =
+  "rounded-md border border-input bg-transparent px-3 py-2 text-sm transition-colors hover:border-ring/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
+
+type PickerOption = { value: string; label: string; color?: string };
+
+/** bb's Select with a colored dot for sticker states; `placeholder` shows while `value` is "". */
+function Picker({
+  value,
+  options,
+  onChange,
+  label,
+  placeholder,
+  className,
+}: {
+  value: string;
+  options: PickerOption[];
+  onChange: (value: string) => void;
+  label: string;
+  placeholder?: string;
+  className?: string;
+}) {
+  return (
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger aria-label={label} className={cn("h-8 w-56 gap-2 px-2.5", className)}>
+        <SelectValue placeholder={placeholder} />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((o) => (
+          <SelectItem key={o.value} value={o.value}>
+            <span className="flex items-center gap-2">
+              {o.color ? (
+                <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: o.color }} />
+              ) : null}
+              {o.label}
+            </span>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+/** A label/value line of the task's properties grid. */
+function PropertyRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <>
+      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dd className="flex min-w-0 flex-wrap items-center gap-2">{children}</dd>
+    </>
   );
 }
 
@@ -495,14 +559,12 @@ function DeadlineRow({
     if (!nextDate || Number.isNaN(at) || new Date(at).getFullYear() < 2000) return;
     onDeadline(task.id, { at, withTime: nextTime !== "" });
   };
-  const input = "h-7 rounded-md border border-input bg-background px-2 text-xs";
   return (
-    <div className="flex flex-wrap items-center gap-2 text-sm">
-      <span className="text-muted-foreground">{t.deadline}</span>
+    <>
       <input
         type="date"
         aria-label={t.deadline}
-        className={input}
+        className={cn(FIELD, "w-40")}
         value={date}
         onChange={(event) => save(event.target.value, time)}
       />
@@ -511,22 +573,22 @@ function DeadlineRow({
           <input
             type="time"
             aria-label={t.deadlineTime}
-            className={input}
+            className={cn(FIELD, "w-28")}
             value={time}
             onChange={(event) => save(date, event.target.value)}
           />
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-8 text-muted-foreground"
             aria-label={t.clearDeadline}
-            title={t.clearDeadline}
             onClick={() => onDeadline(task.id, null)}
-            className="flex size-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
           >
-            <Icon name="X" className="size-3.5" />
-          </button>
+            <Icon name="X" className="size-4" />
+          </Button>
         </>
       ) : null}
-    </div>
+    </>
   );
 }
 
@@ -545,53 +607,40 @@ function AssigneesRow({
     people?.users.find((u) => u.id === id)?.name ?? task.assignees[ids.indexOf(id)] ?? "?";
   const others = people?.users.filter((u) => !ids.includes(u.id)) ?? [];
   return (
-    <div className="flex flex-wrap items-center gap-2 text-sm">
-      <span className="text-muted-foreground">{t.assignees}</span>
+    <>
       {ids.map((id) => (
         <span
           key={id}
-          className="inline-flex items-center gap-1 rounded-full border border-border py-0.5 pl-2 pr-1 text-xs"
+          className="inline-flex h-8 items-center gap-1.5 rounded-md border border-input bg-muted/40 pl-2.5 pr-1 text-sm"
         >
-          <Icon name="UserRound" className="size-3 text-muted-foreground" />
+          <Icon name="UserRound" className="size-3.5 text-muted-foreground" />
           {nameOf(id)}
           <button
             type="button"
             aria-label={t.removeAssignee(nameOf(id))}
             onClick={() => onAssign(task.id, ids.filter((x) => x !== id))}
-            className="flex size-4 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="flex size-6 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
-            <Icon name="X" className="size-3" />
+            <Icon name="X" className="size-3.5" />
           </button>
         </span>
       ))}
       {people !== null && !ids.includes(people.meId) ? (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-7 px-2 text-xs"
-          onClick={() => onAssign(task.id, [...ids, people.meId])}
-        >
+        <Button variant="outline" size="sm" onClick={() => onAssign(task.id, [...ids, people.meId])}>
           {t.assignToMe}
         </Button>
       ) : null}
       {others.length > 0 ? (
-        <select
-          aria-label={t.addAssignee}
-          className="h-7 cursor-pointer rounded-md border border-input bg-background px-2 text-xs"
+        <Picker
           value=""
-          onChange={(event) => event.target.value && onAssign(task.id, [...ids, event.target.value])}
-        >
-          <option value="" disabled>
-            {t.addAssignee}
-          </option>
-          {others.map((u) => (
-            <option key={u.id} value={u.id}>
-              {u.name}
-            </option>
-          ))}
-        </select>
+          label={t.addAssignee}
+          placeholder={t.addAssignee}
+          className="w-44 border-dashed"
+          options={others.map((u) => ({ value: u.id, label: u.name }))}
+          onChange={(id) => onAssign(task.id, [...ids, id])}
+        />
       ) : null}
-    </div>
+    </>
   );
 }
 
@@ -670,7 +719,6 @@ function TaskDialog({
     }
   };
 
-  const select = "h-8 rounded-md border border-input bg-background px-2 text-sm";
 
   return (
     <Dialog open onOpenChange={(open) => (open ? null : onClose())}>
@@ -716,41 +764,37 @@ function TaskDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+        <dl className="grid grid-cols-[minmax(6rem,auto)_1fr] items-center gap-x-4 gap-y-2">
           {columnId !== undefined ? (
-            <label className="flex items-center gap-2">
-              <span className="text-muted-foreground">{t.column}</span>
-              <select className={select} value={columnId} onChange={(event) => onMove(task.id, event.target.value)}>
-                {columns.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.title}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <PropertyRow label={t.column}>
+              <Picker
+                value={columnId}
+                label={t.column}
+                options={columns.map((c) => ({ value: c.id, label: c.title }))}
+                onChange={(id) => onMove(task.id, id)}
+              />
+            </PropertyRow>
           ) : null}
           {stickers.map((st) => (
-            <label key={st.id} className="flex items-center gap-2">
-              <span className="text-muted-foreground">{st.name}</span>
-              <select
-                className={select}
+            <PropertyRow key={st.id} label={st.name}>
+              <Picker
                 value={task.stickers[st.id] ?? "-"}
-                onChange={(event) => onSticker(task.id, st.id, event.target.value)}
-              >
-                <option value="-">{t.none}</option>
-                {st.states.map((x) => (
-                  <option key={x.id} value={x.id}>
-                    {x.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+                label={st.name}
+                options={[
+                  { value: "-", label: t.none },
+                  ...st.states.map((x) => ({ value: x.id, label: x.name, color: x.color })),
+                ]}
+                onChange={(stateId) => onSticker(task.id, st.id, stateId)}
+              />
+            </PropertyRow>
           ))}
-        </div>
-        <div className="space-y-2">
-          <DeadlineRow task={task} onDeadline={onDeadline} />
-          <AssigneesRow task={task} people={people} onAssign={onAssign} />
-        </div>
+          <PropertyRow label={t.deadline}>
+            <DeadlineRow task={task} onDeadline={onDeadline} />
+          </PropertyRow>
+          <PropertyRow label={t.assignees}>
+            <AssigneesRow task={task} people={people} onAssign={onAssign} />
+          </PropertyRow>
+        </dl>
 
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto pr-1">
           {progress.total > 0 ? (
@@ -839,7 +883,7 @@ function TaskDialog({
             rows={2}
             placeholder={t.commentPlaceholder}
             aria-label={t.newComment}
-            className="min-h-16 flex-1 resize-y rounded-md border border-input bg-background px-3 py-2 text-sm"
+            className={cn(TEXTAREA, "min-h-16 flex-1 resize-y")}
           />
           <Button type="submit" className="h-auto" disabled={sending || draft.trim() === ""}>
             <Icon name="Sent" className="size-4" />
@@ -980,20 +1024,30 @@ function BoardPage() {
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 items-center gap-2 px-4 pb-3 pt-3 md:px-5 md:pt-4">
-        <select
-          aria-label={t.board}
-          className="h-8 min-w-0 max-w-md flex-1 rounded-md border border-input bg-background px-2 text-sm"
-          value={boardId ?? ""}
-          disabled={boards === null}
-          onChange={(event) => selectBoard(event.target.value)}
-        >
-          {boards === null ? <option value={boardId ?? ""}>{t.loadingBoards}</option> : null}
-          {boards?.map((b) => (
-            <option key={b.id} value={b.id}>
-              {b.projectTitle} / {b.title}
-            </option>
-          ))}
-        </select>
+        <Select value={boardId ?? ""} onValueChange={selectBoard} disabled={boards === null}>
+          <SelectTrigger aria-label={t.board} className="h-8 min-w-0 max-w-md flex-1 gap-2 px-2.5">
+            <SelectValue placeholder={t.loadingBoards}>
+              {(() => {
+                const b = boards?.find((x) => x.id === boardId);
+                return b ? `${b.projectTitle} / ${b.title}` : t.loadingBoards;
+              })()}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {[...new Set(boards?.map((b) => b.projectTitle))].map((project) => (
+              <SelectGroup key={project}>
+                <SelectLabel>{project}</SelectLabel>
+                {boards!
+                  .filter((b) => b.projectTitle === project)
+                  .map((b) => (
+                    <SelectItem key={b.id} value={b.id}>
+                      {b.title}
+                    </SelectItem>
+                  ))}
+              </SelectGroup>
+            ))}
+          </SelectContent>
+        </Select>
         <Button
           variant="ghost"
           size="icon"
