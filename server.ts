@@ -165,7 +165,7 @@ export default async function plugin(bb: BbPluginApi) {
       default: "",
     },
   });
-  async function api<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+  async function api<T>(path: string, method = "GET", body?: unknown, stop?: AbortSignal): Promise<T> {
     const { apiKey } = await settings.get(); // read per call so a new key works without reload
     if (!apiKey) throw new Error(NO_API_KEY);
     const res = await fetch(`${API}${path}`, {
@@ -175,7 +175,8 @@ export default async function plugin(bb: BbPluginApi) {
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(15_000),
+      // `stop` lets the background service end at once on plugin reload instead of waiting for YouGile.
+      signal: stop ? AbortSignal.any([AbortSignal.timeout(15_000), stop]) : AbortSignal.timeout(15_000),
     });
     if (!res.ok) throw new Error(`YouGile returned ${res.status} for ${path.split("?")[0]}`);
     return (await res.json()) as T;
@@ -221,18 +222,18 @@ export default async function plugin(bb: BbPluginApi) {
   }
 
   let myId: string | null = null;
-  async function getMyId() {
-    myId ??= (await api<{ id: string }>("/users/me")).id;
+  async function getMyId(stop?: AbortSignal) {
+    myId ??= (await api<{ id: string }>("/users/me", "GET", undefined, stop)).id;
     return myId;
   }
   async function pollUnread(signal: AbortSignal) {
     if (!(await settings.get()).apiKey) return;
     if (myId === null) await gap(signal);
-    const me = await getMyId();
+    const me = await getMyId(signal);
     await gap(signal);
     if (signal.aborted) return;
     // shortcut: one page (1000 tasks) in a single request; enough for one person's tasks
-    const list = await api<Paged<ApiTask>>(`/task-list?assignedTo=${me}&limit=${PAGE}`);
+    const list = await api<Paged<ApiTask>>(`/task-list?assignedTo=${me}&limit=${PAGE}`, "GET", undefined, signal);
     const mine = list.content.filter((t) => !t.completed && !t.archived && !t.deleted);
     const active = new Set(mine.map((t) => t.id));
     for (const id of Object.keys(unread)) if (!active.has(id)) delete unread[id];
@@ -248,6 +249,9 @@ export default async function plugin(bb: BbPluginApi) {
       if (since === undefined) continue;
       const page = await api<Paged<{ fromUserId: string; deleted?: unknown }>>(
         `/chats/${task.id}/messages?since=${since}&limit=100`,
+        "GET",
+        undefined,
+        signal,
       );
       if (seen[task.id] !== since) continue; // opened while we were asking
       const count = page.content.filter((m) => !m.deleted && m.fromUserId !== me).length;
@@ -264,6 +268,7 @@ export default async function plugin(bb: BbPluginApi) {
         try {
           await pollUnread(signal);
         } catch (err) {
+          if (signal.aborted) return;
           bb.log.warn(`unread poll failed: ${err instanceof Error ? err.message : String(err)}`);
           await gap(signal);
         }
@@ -428,6 +433,7 @@ export default async function plugin(bb: BbPluginApi) {
 /** Sleep that wakes early on abort, so plugin reload doesn't hang. */
 function sleep(ms: number, signal: AbortSignal) {
   return new Promise<void>((resolve) => {
+    if (signal.aborted) return resolve(); // the abort event has already fired and won't come again
     const timer = setTimeout(resolve, ms);
     signal.addEventListener("abort", () => (clearTimeout(timer), resolve()), { once: true });
   });
