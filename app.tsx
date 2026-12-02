@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { definePluginApp, UrlLink, useRealtime, useRpc } from "@get-bb/plugin-sdk/app";
 import type { Board, Column, Comment, rpcContract, Sticker, Task } from "./server";
+import { htmlToText, textToHtml } from "./html-to-text";
 import { locale, t } from "./i18n";
 import { Button } from "@/components/ui/button";
 import {
@@ -348,6 +349,117 @@ function ColumnView({
   );
 }
 
+/** Grey placeholder bars shaped like the description and comments while the task loads. */
+function TaskSkeleton() {
+  const bar = "h-3 animate-pulse rounded bg-muted";
+  return (
+    <div role="status" aria-label={t.loadingTask} className="space-y-5">
+      <div className="space-y-2">
+        <div className={cn(bar, "h-2.5 w-24")} />
+        <div className={cn(bar, "w-full")} />
+        <div className={cn(bar, "w-11/12")} />
+        <div className={cn(bar, "w-4/5")} />
+        <div className={cn(bar, "w-2/3")} />
+      </div>
+      <div className="space-y-3">
+        <div className={cn(bar, "h-2.5 w-28")} />
+        {[0, 1].map((i) => (
+          <div key={i} className="space-y-2 rounded-md bg-muted/50 p-2.5">
+            <div className={cn(bar, "w-32")} />
+            <div className={cn(bar, "w-full")} />
+            <div className={cn(bar, "w-3/4")} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function DescriptionSection({
+  text,
+  onSave,
+}: {
+  text: string;
+  /** resolves when YouGile accepted the new text, rejects with the error */
+  onSave: (text: string) => Promise<void>;
+}) {
+  const [draft, setDraft] = useState<string | null>(null); // null = not editing
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const editorRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (draft !== null) editorRef.current?.focus();
+  }, [draft !== null]);
+
+  const save = async () => {
+    if (draft === null || saving) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await onSave(draft);
+      setDraft(null);
+    } catch (cause) {
+      setError(t.saveFailed(message(cause)));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <section>
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <h3 className="text-xs font-medium uppercase text-muted-foreground">{t.description}</h3>
+        {draft === null ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 px-2 text-xs"
+            aria-label={t.editDescription}
+            onClick={() => setDraft(text)}
+          >
+            <Icon name="EditFile" className="size-3.5" />
+            {t.edit}
+          </Button>
+        ) : null}
+      </div>
+      {draft === null ? (
+        <p className="whitespace-pre-wrap break-words text-sm">{text ? <Linkified text={text} /> : t.none}</p>
+      ) : (
+        <div className="space-y-2">
+          <textarea
+            ref={editorRef}
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) void save();
+              if (event.key === "Escape") setDraft(null); // the dialog ignores Esc here, see onEscapeKeyDown
+            }}
+            aria-label={t.editDescription}
+            data-description-editor=""
+            rows={10}
+            className="block min-h-40 w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-sm"
+          />
+          <p className="text-xs text-muted-foreground">{t.formattingNote}</p>
+          {error !== null ? (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          ) : null}
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" size="sm" disabled={saving} onClick={() => setDraft(null)}>
+              {t.cancel}
+            </Button>
+            <Button size="sm" disabled={saving || draft === text} onClick={() => void save()}>
+              {saving ? <Icon name="ArrowReloadHorizontal" className="size-3.5 animate-spin" /> : null}
+              {t.save}
+            </Button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function TaskDialog({
   rpc,
   task,
@@ -424,11 +536,16 @@ function TaskDialog({
       <DialogContent
         ref={contentRef}
         tabIndex={-1}
+        onEscapeKeyDown={(event) => {
+          // Esc in the description editor cancels the edit instead of closing the task.
+          if (document.activeElement?.hasAttribute("data-description-editor")) event.preventDefault();
+        }}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           contentRef.current?.focus();
         }}
-        className="flex max-h-[85vh] max-w-2xl flex-col gap-4 outline-none"
+        // Fixed height, so the dialog doesn't jump when the description and comments arrive.
+        className="flex h-[85vh] max-h-[85vh] max-w-2xl flex-col gap-4 outline-none"
       >
         <DialogHeader className="space-y-2">
           {parent !== null ? (
@@ -526,15 +643,18 @@ function TaskDialog({
           ) : null}
 
           {error !== null ? <Status error>{error}</Status> : null}
-          {details === null && error === null ? <Status>{t.loadingTask}</Status> : null}
+          {details === null && error === null ? <TaskSkeleton /> : null}
           {details !== null ? (
             <>
-              <section>
-                <h3 className="mb-1 text-xs font-medium uppercase text-muted-foreground">{t.description}</h3>
-                <p className="whitespace-pre-wrap break-words text-sm">
-                  {details.description ? <Linkified text={details.description} /> : t.none}
-                </p>
-              </section>
+              <DescriptionSection
+                key={task.id}
+                text={details.description}
+                onSave={async (text) => {
+                  await rpc.call("task_update", { taskId: task.id, description: text });
+                  // what the page will read back after a reload
+                  setDetails((d) => (d === null ? d : { ...d, description: htmlToText(textToHtml(text)) }));
+                }}
+              />
               <section>
                 <h3 className="mb-2 text-xs font-medium uppercase text-muted-foreground">
                   {t.comments} ({details.comments.length}

@@ -4,7 +4,7 @@ A [BB](https://getbb.app) plugin that puts your [YouGile](https://yougile.com) b
 
 - Board view with columns and cards: a round status toggle, title, sticker chips (priority first), task number, assignees, deadline and a subtask progress bar.
 - Drag cards between columns; tick tasks done from the card; change stickers such as priority.
-- Task dialog with subtasks (progress, tick off, open any subtask with its own description and comments, then go back), the description, comments and a box to post a comment. Links are clickable.
+- Task dialog with subtasks (progress, tick off, open any subtask with its own description and comments, then go back), the description you can edit, comments and a box to post a comment. Links are clickable.
 - Badge with the number of new comments on your open tasks, on the sidebar icon and on each card.
 - Boards open instantly from the last loaded version and refresh in place.
 - English and Russian interface, picked from the system language.
@@ -62,7 +62,8 @@ Releases are automated with [release-please](https://github.com/googleapis/relea
 - Up to 200 tasks per column.
 - Cards move between columns, not within one: YouGile REST API v2 has no field for a task's position in a column.
 - The unread badge counts comments that arrive after the plugin first sees a task; reading a task in YouGile itself does not clear it.
-- No task creation or editing of title, description, assignees or deadline yet.
+- No task creation or editing of title, assignees or deadline yet.
+- The description is edited as plain text: saving keeps paragraphs, line breaks and links, and drops bold, lists and other formatting.
 
 ## License
 

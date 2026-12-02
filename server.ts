@@ -2,7 +2,7 @@
 // The API key never leaves the server. A background service counts new comments for the sidebar badge.
 import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import { htmlToText } from "./html-to-text";
+import { htmlToText, textToHtml } from "./html-to-text";
 
 const API = "https://ru.yougile.com/api-v2";
 const PAGE = 1000; // YouGile's max page size
@@ -78,6 +78,8 @@ export const rpcContract = defineRpcContract({
       completed: z.boolean().optional(),
       // full stickerId → stateId map; "-" detaches a sticker
       stickers: z.record(z.string().uuid(), z.string().regex(/^([0-9a-f]{12}|-)$/)).optional(),
+      /** plain text from the editor; stored in YouGile as simple HTML */
+      description: z.string().max(100_000).optional(),
     }),
     output: z.object({ ok: z.literal(true) }),
   },
@@ -356,11 +358,16 @@ export default async function plugin(bb: BbPluginApi) {
           .map((m) => ({ id: m.id, author: users.get(m.fromUserId) ?? "?", text: m.text! })),
       };
     },
-    task_update: async ({ taskId, columnId, completed, stickers }) => {
-      if (columnId === undefined && completed === undefined && stickers === undefined) {
+    task_update: async ({ taskId, columnId, completed, stickers, description }) => {
+      if ([columnId, completed, stickers, description].every((v) => v === undefined)) {
         throw new Error("Nothing to update");
       }
-      await api(`/tasks/${taskId}`, "PUT", { columnId, completed, stickers });
+      await api(`/tasks/${taskId}`, "PUT", {
+        columnId,
+        completed,
+        stickers,
+        description: description === undefined ? undefined : textToHtml(description),
+      });
       return { ok: true as const };
     },
     comment_add: async ({ taskId, text }) => {
