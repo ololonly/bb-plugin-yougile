@@ -34,6 +34,7 @@ type TaskUpdate = {
   completed?: boolean;
   stickers?: Record<string, string>;
   assigned?: string[];
+  deadline?: { at: number; withTime: boolean } | null;
 };
 type People = { users: { id: string; name: string }[]; meId: string };
 
@@ -468,6 +469,67 @@ function DescriptionSection({
   );
 }
 
+const pad2 = (n: number) => String(n).padStart(2, "0");
+const toDateInput = (ms: number) => {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+};
+const toTimeInput = (ms: number) => {
+  const d = new Date(ms);
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+};
+
+/** Date, optional time and a remove button; saves as soon as a complete value is picked. */
+function DeadlineRow({
+  task,
+  onDeadline,
+}: {
+  task: Task;
+  onDeadline: (taskId: string, deadline: { at: number; withTime: boolean } | null) => void;
+}) {
+  const date = task.deadline === null ? "" : toDateInput(task.deadline);
+  const time = task.deadline !== null && task.deadlineWithTime ? toTimeInput(task.deadline) : "";
+  const save = (nextDate: string, nextTime: string) => {
+    // Local midnight for a date-only deadline; a half-typed year (e.g. 0002) is ignored.
+    const at = new Date(`${nextDate}T${nextTime || "00:00"}`).getTime();
+    if (!nextDate || Number.isNaN(at) || new Date(at).getFullYear() < 2000) return;
+    onDeadline(task.id, { at, withTime: nextTime !== "" });
+  };
+  const input = "h-7 rounded-md border border-input bg-background px-2 text-xs";
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      <span className="text-muted-foreground">{t.deadline}</span>
+      <input
+        type="date"
+        aria-label={t.deadline}
+        className={input}
+        value={date}
+        onChange={(event) => save(event.target.value, time)}
+      />
+      {date !== "" ? (
+        <>
+          <input
+            type="time"
+            aria-label={t.deadlineTime}
+            className={input}
+            value={time}
+            onChange={(event) => save(date, event.target.value)}
+          />
+          <button
+            type="button"
+            aria-label={t.clearDeadline}
+            title={t.clearDeadline}
+            onClick={() => onDeadline(task.id, null)}
+            className="flex size-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <Icon name="X" className="size-3.5" />
+          </button>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
 /** Assignee chips with remove buttons, "Assign to me" and a picker for anyone in the company. */
 function AssigneesRow({
   task,
@@ -548,6 +610,7 @@ function TaskDialog({
   onSticker,
   people,
   onAssign,
+  onDeadline,
 }: {
   rpc: Rpc;
   task: Task;
@@ -564,6 +627,7 @@ function TaskDialog({
   onSticker: (taskId: string, stickerId: string, stateId: string) => void;
   people: People | null;
   onAssign: (taskId: string, ids: string[]) => void;
+  onDeadline: (taskId: string, deadline: { at: number; withTime: boolean } | null) => void;
 }) {
   const [details, setDetails] = useState<{
     description: string;
@@ -683,7 +747,10 @@ function TaskDialog({
             </label>
           ))}
         </div>
-        <AssigneesRow task={task} people={people} onAssign={onAssign} />
+        <div className="space-y-2">
+          <DeadlineRow task={task} onDeadline={onDeadline} />
+          <AssigneesRow task={task} people={people} onAssign={onAssign} />
+        </div>
 
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto pr-1">
           {progress.total > 0 ? (
@@ -892,6 +959,12 @@ function BoardPage() {
     mutate(patchTask(taskId, { assigneeIds: ids, assignees: ids.map(name) }), { taskId, assigned: ids });
   };
 
+  const setDeadline = (taskId: string, deadline: { at: number; withTime: boolean } | null) =>
+    mutate(
+      patchTask(taskId, { deadline: deadline?.at ?? null, deadlineWithTime: deadline?.withTime ?? false }),
+      { taskId, deadline },
+    );
+
   const setSticker = (taskId: string, stickerId: string, stateId: string) => {
     const task = tasks.get(taskId);
     if (!task) return;
@@ -977,6 +1050,7 @@ function BoardPage() {
           onSticker={setSticker}
           people={people}
           onAssign={assignTask}
+          onDeadline={setDeadline}
         />
       ) : null}
     </div>

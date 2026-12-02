@@ -83,6 +83,11 @@ export const rpcContract = defineRpcContract({
       description: z.string().max(100_000).optional(),
       /** full list of assignee user ids */
       assigned: z.array(z.string().uuid()).max(100).optional(),
+      /** null removes the deadline */
+      deadline: z
+        .object({ at: z.number().int().positive(), withTime: z.boolean() })
+        .nullable()
+        .optional(),
     }),
     output: z.object({ ok: z.literal(true) }),
   },
@@ -121,7 +126,13 @@ type ApiTask = {
   archived?: boolean;
   deleted?: unknown;
   assigned?: string[];
-  deadline?: { deadline?: number; withTime?: boolean };
+  deadline?: {
+    deadline?: number;
+    withTime?: boolean;
+    startDate?: number;
+    blockedPoints?: string[];
+    links?: string[];
+  };
   stickers?: Record<string, string>;
   subtasks?: string[];
 };
@@ -380,9 +391,22 @@ export default async function plugin(bb: BbPluginApi) {
           .map((m) => ({ id: m.id, author: users.get(m.fromUserId) ?? "?", text: m.text! })),
       };
     },
-    task_update: async ({ taskId, columnId, completed, stickers, description, assigned }) => {
-      if ([columnId, completed, stickers, description, assigned].every((v) => v === undefined)) {
+    task_update: async ({ taskId, columnId, completed, stickers, description, assigned, deadline }) => {
+      if ([columnId, completed, stickers, description, assigned, deadline].every((v) => v === undefined)) {
         throw new Error("Nothing to update");
+      }
+      // The deadline sticker also holds start date, blocked points and linked tasks; keep them.
+      let deadlineBody: unknown;
+      if (deadline === null) deadlineBody = { deleted: true };
+      else if (deadline !== undefined) {
+        const current = (await api<ApiTask>(`/tasks/${taskId}`)).deadline ?? {};
+        deadlineBody = {
+          deadline: deadline.at,
+          withTime: deadline.withTime,
+          ...(current.startDate === undefined ? {} : { startDate: current.startDate }),
+          blockedPoints: current.blockedPoints ?? [],
+          links: current.links ?? [],
+        };
       }
       await api(`/tasks/${taskId}`, "PUT", {
         columnId,
@@ -390,6 +414,7 @@ export default async function plugin(bb: BbPluginApi) {
         stickers,
         description: description === undefined ? undefined : textToHtml(description),
         assigned,
+        deadline: deadlineBody,
       });
       return { ok: true as const };
     },
