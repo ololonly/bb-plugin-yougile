@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/ololonly/bb-plugin-yougile/compare/v0.1.0...v0.2.0) (2026-12-02)
+
+
+### Features
+
+* edit task descriptions; fixed-size task dialog with a loading skeleton ([0f3e46c](https://github.com/ololonly/bb-plugin-yougile/commit/0f3e46c1d5554e4601d584720c603486ff442b43))
+
 ## 0.1.0 (2026-12-02)
 
 ### Features
